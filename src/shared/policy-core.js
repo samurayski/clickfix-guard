@@ -14,13 +14,14 @@
 //     source: "managed" | "builtin",
 //     threshold: <int 1..100>,
 //     allowUserTrust: <bool — pilot switch for the banner's "Trust this site">,
+//     scanPrivateHosts: <bool — scan private IP literals and localhost too; default false>,
 //     allowlist: [hostname...],      // effective list; matches host + subdomains
 //     neverAllowlist: [hostname...], // effective list; always scanned, wins over allowlist
 //     ignored: [string...],          // admin entries with no effect, for the popup
 //   }
 (function () {
   const DEFAULT_THRESHOLD = 5;
-  const POLICY_KEYS = ["allowlist", "neverAllowlist", "removeFromBuiltin", "threshold", "allowUserTrust"];
+  const POLICY_KEYS = ["allowlist", "neverAllowlist", "removeFromBuiltin", "threshold", "allowUserTrust", "scanPrivateHosts"];
 
   // Lowercase DNS name with at least two labels. Single-label entries are
   // rejected on purpose: "com" would allowlist every .com site.
@@ -67,6 +68,7 @@
       source: "builtin",
       threshold: DEFAULT_THRESHOLD,
       allowUserTrust: true,
+      scanPrivateHosts: false,
       allowlist: (globalThis.__CFG_DEFAULT_ALLOWLIST__ || []).slice(),
       neverAllowlist: (globalThis.__CFG_DEFAULT_NEVER_ALLOWLIST__ || []).slice(),
       ignored: [],
@@ -118,9 +120,10 @@
       if (Number.isInteger(m.threshold) && m.threshold >= 1 && m.threshold <= 100) policy.threshold = m.threshold;
       else ignored.push("threshold: " + JSON.stringify(m.threshold));
     }
-    if ("allowUserTrust" in m) {
-      if (typeof m.allowUserTrust === "boolean") policy.allowUserTrust = m.allowUserTrust;
-      else ignored.push("allowUserTrust: " + JSON.stringify(m.allowUserTrust));
+    for (const key of ["allowUserTrust", "scanPrivateHosts"]) {
+      if (!(key in m)) continue;
+      if (typeof m[key] === "boolean") policy[key] = m[key];
+      else ignored.push(key + ": " + JSON.stringify(m[key]));
     }
     // neverAllowlist wins over the allowlist (see isHostAllowlisted), so an
     // allowlist entry that sits entirely inside it has no effect. Say so in
@@ -137,6 +140,8 @@
     const hostList = (l) => Array.isArray(l) && l.every((h) => typeof h === "string");
     if (!hostList(p.allowlist) || !hostList(p.neverAllowlist)) return null;
     if (!Number.isInteger(p.threshold) || p.threshold < 1 || typeof p.allowUserTrust !== "boolean") return null;
+    // Policies stored by 0.4.5 and earlier don't have it: the built-in default.
+    if (p.scanPrivateHosts !== undefined && typeof p.scanPrivateHosts !== "boolean") return null;
     return p;
   }
 
@@ -146,6 +151,37 @@
 
   function matchesAny(host, list) {
     return list.some((e) => hostMatches(host, e));
+  }
+
+  // Loopback, private and link-local addresses typed as an IP literal, and
+  // localhost. A page there is on the user's own machine or the internal
+  // network — dev servers, admin UIs, Swagger pages that copy curl lines all
+  // day — and someone able to serve a lure from there is already inside.
+  // Internal *names* (intranet.example.com) are not covered: from the browser
+  // they look like any other site, so they go on the admin allowlist.
+  function isPrivateHost(host) {
+    if (!host) return false;
+    if (host === "localhost" || host.endsWith(".localhost")) return true;
+    const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+    if (v4) {
+      const o = v4.slice(1).map(Number);
+      if (o.some((x) => x > 255)) return false;
+      return o[0] === 10 || o[0] === 127 || (o[0] === 172 && o[1] >= 16 && o[1] <= 31) ||
+        (o[0] === 192 && o[1] === 168) || (o[0] === 169 && o[1] === 254);
+    }
+    const v6 = host.replace(/^\[|\]$/g, "").toLowerCase();
+    if (!v6.includes(":")) return false;
+    // fc00::/7 (unique local) and fe80::/10 (link-local): a full first hextet,
+    // since "fc::1" is 0x00fc, not fc00.
+    return v6 === "::1" || /^f[cd][0-9a-f]{2}:/.test(v6) || /^fe[89ab][0-9a-f]:/.test(v6);
+  }
+
+  // The built-in path exemptions (PATH_EXEMPTIONS in default-allowlist.js):
+  // vendor tools on a neverAllowlist host. Not admin-configurable, and
+  // checked by the content script only, which knows the page's path.
+  function isPathExempt(host, path) {
+    if (!host || typeof path !== "string") return false;
+    return (globalThis.__CFG_PATH_EXEMPTIONS__ || []).some((e) => e.host.test(host) && e.path.test(path));
   }
 
   // neverAllowlist is checked first and against the host being visited, so it
@@ -159,6 +195,7 @@
   function isHostAllowlisted(host, policy, userAllowlist) {
     if (!host) return false;
     if (matchesAny(host, policy.neverAllowlist)) return false;
+    if (!policy.scanPrivateHosts && isPrivateHost(host)) return true;
     if (matchesAny(host, policy.allowlist)) return true;
     if (!policy.allowUserTrust) return false;
     return (userAllowlist || []).includes(host);
@@ -177,6 +214,8 @@
     hostMatches,
     matchesAny,
     isHostAllowlisted,
+    isPrivateHost,
+    isPathExempt,
     canUserTrust,
   };
 })();

@@ -252,6 +252,7 @@ select the org unit → *ClickFix Guard* → **Policy for extensions**:
 | `removeFromBuiltin` | hostnames | — | Exact hostnames taken out of either built-in list |
 | `threshold` | 1–100 | 5 | Score at which the banner shows |
 | `allowUserTrust` | bool | `true` | Pilot switch for "Trust this site" |
+| `scanPrivateHosts` | bool | `false` | Also scan pages opened by a private IP address or `localhost` |
 | `webhookUrl` | HTTPS URL | — | See below |
 | `includeUserEmail` | bool | `false` | Adds the Chrome account's email to webhook messages |
 | `includeClipboardText` | bool | `false` | Adds the copied text (the command) to webhook messages |
@@ -265,7 +266,8 @@ entry out is a separate, explicit key. (Up to 0.4.2 a list set in the Admin
 console *replaced* the built-in one.)
 
 Hostnames are forgiving about case, whitespace, a leading `*.` or a pasted URL.
-`localhost` is accepted as a special case, for developers' local apps.
+`localhost` is accepted as a special case, though since 0.4.6 it is skipped
+anyway (see `scanPrivateHosts` below).
 An entry that has no effect — not a hostname with at least two labels (`"com"`
 would allowlist every `.com` site), an allowlist entry inside `neverAllowlist`,
 a `removeFromBuiltin` entry that isn't built in — is listed in the popup, so a
@@ -337,6 +339,18 @@ settings or the built-in defaults are in effect.
   applies per frame: allowlisting `claude.ai` doesn't silence a shared
   artifact embedded from `claudeusercontent.com`, because anyone can publish
   one.
+- **Private addresses** are skipped unless `scanPrivateHosts` is `true`: a
+  page opened by a loopback, private or link-local IP literal (`127.x`, `10.x`,
+  `172.16–31.x`, `192.168.x`, `169.254.x`, `fc00::/7`, `fe80::/10`) or by
+  `localhost`. These are dev servers and internal admin UIs, and whoever can
+  serve a lure from them is already inside. Internal *hostnames* look like any
+  other site from the browser and still need the admin allowlist.
+- **Built-in path exemptions** cover two vendor tools that live on a
+  `neverAllowlist` host: the Apps Script editor (`script.google.com/home/…`,
+  `/u/<n>/home/…`, legacy `/d/<id>/edit`) and Kudu's WebSSH console
+  (`<app>.scm.….azurewebsites.net/webssh/…`). Only the vendor's code runs on
+  those paths; Apps Script web apps under `/macros/` and everything else on
+  those hosts stay scanned. They are not configurable.
 - **User trust** (the banner's "Trust this site", see below) is exact-hostname
   only and only counts while `allowUserTrust` is `true`.
 - Allowlisting an AI assistant's own host has a known cost: a lure posted as a

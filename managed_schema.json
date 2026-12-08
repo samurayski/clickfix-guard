@@ -37,6 +37,11 @@
       "description": "Pilot switch. false hides the 'Trust this site' button and ignores every site users trusted earlier. Default true.",
       "type": "boolean"
     },
+    "scanPrivateHosts": {
+      "title": "Scan private addresses",
+      "description": "true also scans pages opened by a private, loopback or link-local IP address (10.x, 172.16-31.x, 192.168.x, 127.x, 169.254.x, fc00::/7, fe80::/10) and localhost. Default false: those are skipped. Internal hostnames are not covered; add them to allowlist.",
+      "type": "boolean"
+    },
     "webhookUrl": {
       "title": "Detection webhook",
       "description": "Optional HTTPS endpoint that receives a POST for every detection. A Slack incoming webhook (https://hooks.slack.com/services/...) gets a formatted message with the page URL defanged; any other URL gets the raw JSON (page URL, score, indicators, time).",

@@ -34,6 +34,18 @@
     }
   })();
   const PAGE_URL = location.hostname || !HOST ? location.href : self.origin + "/#" + location.href;
+  // The path to judge built-in path exemptions by. about:blank and srcdoc
+  // frames have no path of their own, so take the nearest ancestor that has a
+  // host (same origin, so readable).
+  const PATH = (function () {
+    try {
+      let w = window;
+      while (!w.location.hostname && w.parent !== w) w = w.parent;
+      return w.location.hostname ? w.location.pathname : "";
+    } catch (e) {
+      return "";
+    }
+  })();
 
   function normalize(str) {
     // NFKC folds full-width/homoglyph tricks like "Ｗｉｎ+Ｒ" back to "Win+R",
@@ -447,7 +459,7 @@
       // syncManagedPolicy there); checked here only as a guard against a
       // corrupt entry.
       policy = POLICY.sanitizeStoredPolicy(cfg.policy) || POLICY.builtinPolicy();
-      if (POLICY.isHostAllowlisted(HOST, policy, cfg.userAllowlist)) {
+      if (POLICY.isHostAllowlisted(HOST, policy, cfg.userAllowlist) || POLICY.isPathExempt(HOST, PATH)) {
         deactivate();
         return;
       }

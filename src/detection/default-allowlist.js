@@ -62,6 +62,10 @@
     "ollama.com",
     "opencode.ai",
     "antigravity.google",
+    "astral.sh",
+    "mise.jdx.dev",
+    "kafka.apache.org",
+    "rabbitmq.com",
   ];
 
   const CODE_HOSTING_AND_PACKAGES = [
@@ -99,7 +103,30 @@
     "notion.so",
     "web.whatsapp.com",
     "console.aws.amazon.com",
+    "keep.google.com",
+    "calendar.google.com",
+    "miro.com",
+    "excalidraw.com",
+    "developers.facebook.com",
+    "adsmanager.facebook.com",
   ];
+
+  // Browser terminals and editors: what the user copies here is their own
+  // shell session or code, and the page is the vendor's own app behind a
+  // login. github.dev is the VS Code web editor (also a Codespace's editor at
+  // <name>.github.dev); a Codespace's forwarded ports on app.github.dev can be
+  // made public, so that one is on NEVER_ALLOWLIST. Azure Cloud Shell runs in
+  // ux.console.azure.com, framed by the portal or standalone at shell.azure.com.
+  const CLOUD_SHELLS_AND_EDITORS = [
+    "github.dev",
+    "cdn.web-ide.gitlab-static.net",
+    "ux.console.azure.com",
+    "shell.azure.com",
+  ];
+
+  // Security consoles show attacker commands as data (incident details,
+  // alert payloads), so the page text alone reaches the threshold.
+  const SECURITY_CONSOLES = ["goskope.com"];
 
   // Free/user-content hosting platforms that attackers already abuse to host
   // phishing/ClickFix pages behind a trusted-looking apex domain. This list is
@@ -124,7 +151,8 @@
     "netlify.app",
     "vercel.app",
     "sites.google.com",
-    "script.google.com",
+    "script.google.com", // the Apps Script editor is exempt by path, below; /macros/ web apps are scanned
+    "app.github.dev",
     "forms.google.com",
     "googleusercontent.com",
     "translate.goog",
@@ -144,13 +172,28 @@
     "wordpress.com",
     "weebly.com",
     "wixsite.com",
-    "azurewebsites.net",
+    "azurewebsites.net", // except the Kudu WebSSH console, by path below
     "blob.core.windows.net",
     "s3.amazonaws.com",
   ];
   // Allowlisting one of these (or a parent like plain "google.com") has no
   // effect on the hosts listed here; take a host off this list only with the
   // understanding that anyone can publish a page there.
+
+  // Vendor tools that live on a NEVER_ALLOWLIST host, exempt by path. Built in
+  // and deliberately narrow: only the vendor's own JavaScript runs on these
+  // paths, and the user's code or content runs elsewhere (server-side, or in a
+  // separate *.googleusercontent.com frame, which stays scanned).
+  //  - Apps Script editor (script.google.com/home/..., /u/<n>/home/..., and the
+  //    legacy /d/<id>/edit). Web apps under /macros/ are user content and stay
+  //    scanned.
+  //  - Kudu's WebSSH console on an App Service's .scm. host. It needs an
+  //    Azure sign-in with rights on that app, so an attacker can't send someone
+  //    to their own.
+  const PATH_EXEMPTIONS = [
+    { host: /^script\.google\.com$/, path: /^\/(?:u\/\d+\/)?(?:home(?:\/|$)|d\/[^/]+\/edit(?:\/|$))/ },
+    { host: /^[a-z0-9-]+\.scm\.(?:[a-z0-9-]+\.)?azurewebsites\.net$/, path: /^\/webssh(?:\/|$)/ },
+  ];
 
   globalThis.__CFG_DEFAULT_ALLOWLIST__ = [
     ...AI_ASSISTANTS,
@@ -159,6 +202,9 @@
     ...CODE_HOSTING_AND_PACKAGES,
     ...QA_COMMUNITIES,
     ...PRODUCTIVITY,
+    ...CLOUD_SHELLS_AND_EDITORS,
+    ...SECURITY_CONSOLES,
   ];
   globalThis.__CFG_DEFAULT_NEVER_ALLOWLIST__ = NEVER_ALLOWLIST;
+  globalThis.__CFG_PATH_EXEMPTIONS__ = PATH_EXEMPTIONS;
 })();

@@ -63,6 +63,9 @@ PAGES = {
     "/clip": page("<p id=t>some selectable text</p><textarea id=ta>ta text</textarea>"),
 }
 hooks = []
+# Real-looking paths for the built-in path exemptions; all serve LEVEL2, and
+# ".../blankframe" serves the about:blank editor page.
+LEVEL2_PREFIXES = ("/home/", "/u/0/home/", "/d/", "/macros/", "/webssh/", "/api/", "/homepage")
 
 
 class Pages(http.server.SimpleHTTPRequestHandler):
@@ -70,7 +73,12 @@ class Pages(http.server.SimpleHTTPRequestHandler):
         super().__init__(*a, directory=os.path.join(REPO, "test-pages"), **k)
 
     def do_GET(self):
-        body = PAGES.get(self.path.split("?")[0])
+        path = self.path.split("?")[0]
+        if path.endswith("/blankframe"):
+            path = "/blankframe"
+        elif path.startswith(LEVEL2_PREFIXES):
+            self.path = path = "/level2-fake-captcha-clipboard.html"
+        body = PAGES.get(path)
         if body is None:
             return super().do_GET()
         self.send_response(200)
@@ -282,16 +290,53 @@ def run(b):
     if group("hosts: built-in allowlist and neverAllowlist"):
         for host in ("code.claude.com", "claude.ai", "chatgpt.com", "gemini.google.com", "translate.google.com", "docs.google.com",
                      "chat.google.com", "www.google.com", "app.notion.com", "brew.sh", "ollama.com", "opencode.ai",
-                     "antigravity.google", "web.whatsapp.com", "console.aws.amazon.com"):
+                     "antigravity.google", "web.whatsapp.com", "console.aws.amazon.com",
+                     # 0.4.6
+                     "github.dev", "symmetrical-waffle-p7qprqxp9gpxhr99r.github.dev", "cdn.web-ide.gitlab-static.net",
+                     "ux.console.azure.com", "shell.azure.com", "hepsiburada.eu.goskope.com", "keep.google.com",
+                     "calendar.google.com", "miro.com", "excalidraw.com", "developers.facebook.com", "adsmanager.facebook.com",
+                     "astral.sh", "docs.astral.sh", "mise.jdx.dev", "kafka.apache.org", "www.rabbitmq.com"):
             check(host + " → silent", b.visit(url(host, LEVEL2), CLICK2), False)
-        for host in ("sites.google.com", "lure.pages.dev", "abc.claudeusercontent.com", "evil.github.io", "accounts.google.com"):
+        for host in ("sites.google.com", "lure.pages.dev", "abc.claudeusercontent.com", "evil.github.io", "accounts.google.com",
+                     "symmetrical-waffle-p7qprqxp9gpxhr99r-8080.app.github.dev", "evil-goskope.com", "facebook.com"):
             tid, s = b.open(url(host, LEVEL2))
             b.ev(s, CLICK2)
             time.sleep(1.2)
             check(host + " → banner", b.banner(s))
-            if host != "accounts.google.com":
+            if host not in ("accounts.google.com", "evil-goskope.com", "facebook.com"):
                 check(host + " → no 'Trust this site' button", b.trust_button(s) is None)
             b.close(tid)
+
+    if group("paths: built-in path exemptions on neverAllowlist hosts"):
+        scm = "realestatemarketplace-dev-hudggrcyg9bug0en.scm.swedencentral-01.azurewebsites.net"
+        for host, path in (("script.google.com", "/home/projects/1qo81nlPx3wm/edit"), ("script.google.com", "/u/0/home/projects/12pgOl33Ta/executions"),
+                           ("script.google.com", "/home/"), ("script.google.com", "/d/1abc/edit"), (scm, "/webssh/host"),
+                           ("myapp.scm.azurewebsites.net", "/webssh/host")):
+            check(host + path + " → silent", b.visit(url(host, path), CLICK2), False)
+        for host, path in (("script.google.com", "/macros/s/AKfy/exec"), ("script.google.com", "/homepage"), (scm, "/api/zip"),
+                           ("evil.azurewebsites.net", "/webssh/host"), ("scm.evil.azurewebsites.net", "/webssh/host")):
+            check(host + path + " → banner", b.visit(url(host, path), CLICK2))
+        check("about:blank editor frame under the Apps Script editor → silent",
+              b.visit(url("script.google.com", "/home/projects/x/blankframe"), "frameCopy()"), False)
+        check("about:blank frame under an Apps Script web app → banner",
+              b.visit(url("script.google.com", "/macros/s/x/blankframe"), "frameCopy()"))
+
+    if group("private addresses"):
+        yes = ["10.219.25.174", "127.0.0.1", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.1.1", "localhost", "app.localhost",
+               "[::1]", "[fd12:3456::1]", "[fe80::1]"]
+        no = ["172.32.0.1", "11.0.0.1", "8.8.8.8", "192.169.0.1", "300.1.1.1", "[fc::1]", "[2001:db8::1]", "example.com", "10.example.com", ""]
+        got = b.ev(b.sw, "%s.map(h => POLICY.isPrivateHost(h))" % json.dumps(yes + no))
+        check("isPrivateHost: private/loopback/link-local only", got, [True] * len(yes) + [False] * len(no))
+        check("https://127.0.0.1 → silent", b.visit("https://127.0.0.1:%d%s" % (PORT, LEVEL2), CLICK2), False)
+        check("localhost → silent (built-in)", b.visit(url("localhost", LEVEL2), CLICK2), False)
+        b.set_policy({"scanPrivateHosts": True})
+        check("…with scanPrivateHosts: 127.0.0.1 → banner", b.visit("https://127.0.0.1:%d%s" % (PORT, LEVEL2), CLICK2))
+        b.set_policy({"scanPrivateHosts": "yes"})
+        check("scanPrivateHosts that isn't a bool is reported and ignored",
+              b.ev(b.sw, "chrome.storage.local.get('policy').then(v => v.policy.ignored.join() + '|' + v.policy.scanPrivateHosts)"), 'scanPrivateHosts: "yes"|false')
+        check("a 0.4.5-era stored policy (no scanPrivateHosts) still loads",
+              b.ev(b.sw, "(() => { const p = POLICY.builtinPolicy(); delete p.scanPrivateHosts; return !!POLICY.sanitizeStoredPolicy(p) })()"))
+        b.set_policy({})
 
     if group("about:blank frames take their creator's host"):
         check("editor frame on an allowlisted host → silent", b.visit(url("docs.google.com", "/blankframe"), "frameCopy()"), False)
