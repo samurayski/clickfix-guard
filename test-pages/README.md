@@ -21,6 +21,17 @@ python3 -m http.server 8000
 - http://localhost:8000/level5-keywordless-behavioral.html
 - http://localhost:8000/level6-hook-bypass.html
 
+**Since 0.4.6 these pages are silent on `localhost` and `127.0.0.1`.** The
+extension skips loopback, private and link-local addresses unless the policy
+sets `scanPrivateHosts: true`. To try the pages by hand, give the test machine
+(or a test org unit) that policy, and *Reload policies* on `chrome://policy`.
+Opening them under another hostname that points at your machine doesn't help:
+over plain `http://` that isn't a secure context, and the clipboard API the
+pages use is not available there.
+
+`python3 tests/e2e.py` doesn't need any of this. It runs every level under
+real-looking hostnames, over HTTPS, in Chrome for Testing.
+
 ## Levels
 
 | Level | Technique | Expected trigger | Expected result |
@@ -66,12 +77,10 @@ org unit in the Admin console containing only a test machine; on that machine,
 *Reload policies* on `chrome://policy` applies the change immediately, and the
 extension's own entry on that page shows exactly which values arrived.
 
-To watch an allowlist entry take effect on these pages, allowlist `localhost`
-in a test policy and reload a level: the banner should stop firing. If your
-organization's policy already allowlists `localhost` (common, for developers'
-local apps), these pages are silent there — open them as
-`http://127.0.0.1:8000/…` instead, which is a different host to the extension
-and still a secure context. The popup footer says whether the organization's
+To watch an allowlist entry take effect on these pages, set
+`scanPrivateHosts: true` in a test policy first (see Serving), check that a
+level shows the banner, then allowlist `localhost` and reload the level: the
+banner should stop firing. The popup footer says whether the organization's
 settings are in effect and lists any entry that has no effect.
 
 ## Known limitation
