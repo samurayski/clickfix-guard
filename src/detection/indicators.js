@@ -14,6 +14,8 @@
   // this correlates a click with a clipboard write that follows it.
   const VERIFY_ELEMENT_RE = /verify|doğrula|robot|human|captcha|human-chk|not.?a.?robot/i;
 
+  // cmd: true marks the patterns that match a command itself rather than an
+  // instruction around it; content.js quotes the page lines they match.
   const TEXT_PATTERNS = [
     // keyboard shortcuts / OS dialogs that ClickFix lures always name explicitly
     { re: /\bwin(dows)?\s*\+\s*r\b/i, label: "Win+R" },
@@ -33,26 +35,26 @@
     { re: /press\s+and\s+hold|basılı\s+tut/i, label: "Press-and-hold captcha" },
 
     // Windows command substrings
-    { re: /\bpowershell\b|\bpwsh\b/i, label: "powershell keyword" },
-    { re: /\bmshta\b/i, label: "mshta" },
-    { re: /\bcertutil\b/i, label: "certutil" },
-    { re: /\bbitsadmin\b/i, label: "bitsadmin" },
-    { re: /\b(wscript|cscript)\b/i, label: "wscript/cscript" },
-    { re: /\bregsvr32\b/i, label: "regsvr32" },
-    { re: /\brundll32\b/i, label: "rundll32" },
-    { re: /\biex\b|invoke-expression/i, label: "iex / Invoke-Expression" },
-    { re: /invoke-restmethod|\birm\b|\biwr\b/i, label: "irm / iwr" },
-    { re: /-enc(odedcommand)?\b/i, label: "-EncodedCommand" },
-    { re: /-w(indowstyle)?\s+hidden|-noprofile/i, label: "hidden window flag" },
-    { re: /schtasks\s+\/create/i, label: "schtasks /create" },
-    { re: /msiexec\s+\/i\s+http/i, label: "remote msiexec" },
-    { re: /forfiles\s+\/p/i, label: "forfiles" },
+    { re: /\bpowershell\b|\bpwsh\b/i, label: "powershell keyword", cmd: true },
+    { re: /\bmshta\b/i, label: "mshta", cmd: true },
+    { re: /\bcertutil\b/i, label: "certutil", cmd: true },
+    { re: /\bbitsadmin\b/i, label: "bitsadmin", cmd: true },
+    { re: /\b(wscript|cscript)\b/i, label: "wscript/cscript", cmd: true },
+    { re: /\bregsvr32\b/i, label: "regsvr32", cmd: true },
+    { re: /\brundll32\b/i, label: "rundll32", cmd: true },
+    { re: /\biex\b|invoke-expression/i, label: "iex / Invoke-Expression", cmd: true },
+    { re: /invoke-restmethod|\birm\b|\biwr\b/i, label: "irm / iwr", cmd: true },
+    { re: /-enc(odedcommand)?\b/i, label: "-EncodedCommand", cmd: true },
+    { re: /-w(indowstyle)?\s+hidden|-noprofile/i, label: "hidden window flag", cmd: true },
+    { re: /schtasks\s+\/create/i, label: "schtasks /create", cmd: true },
+    { re: /msiexec\s+\/i\s+http/i, label: "remote msiexec", cmd: true },
+    { re: /forfiles\s+\/p/i, label: "forfiles", cmd: true },
 
     // cross-platform / macOS
-    { re: /curl\.exe|curl\s+(-\w+\s+)*-?s\S*.*\|\s*(bash|sh|zsh)/i, label: "curl pipe shell" },
-    { re: /sudo\s+bash|osascript\s+-e/i, label: "macOS shell/osascript" },
-    { re: /xattr\s+-c|chmod\s+\+x/i, label: "macOS gatekeeper bypass" },
-    { re: /\bbase64\s*(-d|--decode)\b/i, label: "base64 decode" },
+    { re: /curl\.exe|curl\s+(-\w+\s+)*-?s\S*.*\|\s*(bash|sh|zsh)/i, label: "curl pipe shell", cmd: true },
+    { re: /sudo\s+bash|osascript\s+-e/i, label: "macOS shell/osascript", cmd: true },
+    { re: /xattr\s+-c|chmod\s+\+x/i, label: "macOS gatekeeper bypass", cmd: true },
+    { re: /\bbase64\s*(-d|--decode)\b/i, label: "base64 decode", cmd: true },
   ];
 
   // Clipboard content analysis. injected.js (MAIN world) only captures the

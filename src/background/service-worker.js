@@ -9,6 +9,7 @@ const ICONS = {
 
 const MAX_LOG = 200;
 const MAX_CLIPBOARD_TEXT = 500;
+const MAX_PAGE_TEXT = 500;
 const MAX_USER_ALLOWLIST = 500;
 
 // ---- serialized storage writes -----------------------------------------------
@@ -107,10 +108,11 @@ function handleDetection(msg, sender) {
     await chrome.storage.local.set({ log: log.concat([entry]).slice(-MAX_LOG) });
   });
 
-  // The clipboard text is not kept in the log: it can be a person's own
-  // content (a false positive), so it only leaves in the webhook message, and
-  // only when the Admin console asks for it.
-  postWebhook(entry, typeof msg.clipboardText === "string" ? msg.clipboardText : "");
+  // The clipboard text and the page's command lines are not kept in the log:
+  // they can be a person's own content (a false positive), so they only leave
+  // in the webhook message, and only when the Admin console asks for it.
+  postWebhook(entry, typeof msg.clipboardText === "string" ? msg.clipboardText : "",
+    typeof msg.pageText === "string" ? msg.pageText : "");
 
   if (sender.tab && sender.tab.id != null) {
     // The toolbar icon stays neutral (icons/idle) at rest — only the tab that
@@ -124,7 +126,7 @@ function handleDetection(msg, sender) {
 
 // The Admin console's webhookUrl (HTTPS only) wins over the older local
 // `webhookUrl` storage key.
-async function postWebhook(entry, clipboardText) {
+async function postWebhook(entry, clipboardText, pageText) {
   const managed = await readManaged();
   let url = "";
   if (typeof managed.webhookUrl === "string" && /^https:\/\//i.test(managed.webhookUrl)) {
@@ -133,7 +135,8 @@ async function postWebhook(entry, clipboardText) {
     url = (await chrome.storage.local.get({ webhookUrl: "" })).webhookUrl;
   }
   if (!url) return;
-  const payload = Object.assign({}, entry, await reporterContext(managed), clipboardFields(managed, clipboardText));
+  const payload = Object.assign({}, entry, await reporterContext(managed), clipboardFields(managed, clipboardText),
+    pageTextFields(managed, pageText));
   fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -172,6 +175,14 @@ function clipboardFields(managed, text) {
   const fields = { clipboardText: text.slice(0, MAX_CLIPBOARD_TEXT) };
   if (text.length > MAX_CLIPBOARD_TEXT) fields.clipboardTextTruncated = true;
   return fields;
+}
+
+// The page's lines that name a command (content.js pageCommandLines): what
+// the page told the person to run, which a text-only detection otherwise
+// doesn't say. Same switch as the clipboard text, for the same reason.
+function pageTextFields(managed, text) {
+  if (managed.includeClipboardText !== true || !text) return {};
+  return { pageText: text.slice(0, MAX_PAGE_TEXT) };
 }
 
 function getInstallId() {
@@ -216,6 +227,7 @@ const SLACK_LABELS = {
   slackDevice: "Browser",
   slackClipboard: "Copied text",
   slackClipboardTruncated: "first $1 characters",
+  slackPageText: "Command on the page",
 };
 
 function slackMessage(entry) {
@@ -242,16 +254,21 @@ function slackMessage(entry) {
     lines.push("*" + t("slackDevice") + ":* " + slackEscape(device.join(" · ")));
   }
   const blocks = [{ type: "section", text: { type: "mrkdwn", text: lines.join("\n") } }];
+  // Each text gets a code block in its own section so 500 escaped
+  // characters can't push the message past Slack's 3000-character limit. The
+  // text is the attacker's: escaping stops it from mentioning @channel or
+  // making links, and a ``` inside it would close the block early, so it is
+  // broken up.
+  const codeSection = (label, text) => {
+    const code = slackEscape(defangUrls(text)).replace(/```/g, "`\u200b``");
+    return { type: "section", text: { type: "mrkdwn", text: label + "\n```" + code + "```" } };
+  };
   if (entry.clipboardText) {
-    // A code block, in its own section so 500 escaped characters can't push
-    // the message past Slack's 3000-character limit. The text is the
-    // attacker's: escaping stops it from mentioning @channel or making links,
-    // and a ``` inside it would close the block early, so it is broken up.
-    const label = "*" + t("slackClipboard") + ":*" +
-      (entry.clipboardTextTruncated ? " _(" + t("slackClipboardTruncated", String(MAX_CLIPBOARD_TEXT)) + ")_" : "");
-    const code = slackEscape(defangUrls(entry.clipboardText)).replace(/```/g, "`\u200b``");
-    blocks.push({ type: "section", text: { type: "mrkdwn", text: label + "\n```" + code + "```" } });
+    blocks.push(codeSection("*" + t("slackClipboard") + ":*" +
+      (entry.clipboardTextTruncated ? " _(" + t("slackClipboardTruncated", String(MAX_CLIPBOARD_TEXT)) + ")_" : ""),
+      entry.clipboardText));
   }
+  if (entry.pageText) blocks.push(codeSection("*" + t("slackPageText") + ":*", entry.pageText));
   return {
     text: "🚨 " + t("slackTitle") + ": " + slackEscape(defang(host || entry.url)),
     blocks,

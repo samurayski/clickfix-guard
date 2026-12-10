@@ -18,6 +18,10 @@
   const VERIFY_CLICK_WINDOW_MS = 800;
   const SCAN_INTERVAL_MS = 300;
   const MAX_EVIDENCE = 2000;
+  const COMMAND_PATTERNS = TEXT_PATTERNS.filter((p) => p.cmd); // see pageCommandLines
+  const MAX_PAGE_LINES = 3;
+  const MAX_PAGE_LINE = 200;
+  const MAX_SCANNED_LINES = 5000;
 
   const ZERO_WIDTH_RE = new RegExp("[\\u200B-\\u200D\\uFEFF]", "g");
 
@@ -164,17 +168,57 @@
   }
 
   function report() {
+    let pageText = "";
+    try {
+      pageText = pageCommandLines();
+    } catch (e) {}
     try {
       chrome.runtime.sendMessage({
         type: "clickfix-detection",
         url: PAGE_URL,
         score,
         indicators: Array.from(matched),
-        // Only goes out in webhook messages, and only when the Admin console
-        // sets includeClipboardText — see postWebhook.
+        // Both only go out in webhook messages, and only when the Admin
+        // console sets includeClipboardText — see postWebhook.
         clipboardText: clipboardEvidence,
+        pageText,
       });
     } catch (e) {}
+  }
+
+  // The page's own lines that name a command, best first. A detection from
+  // text alone carries no clipboard text, and a command the person selects
+  // and copies by hand is deliberately not reported (see onCopyEvent), so
+  // these lines are the only way an analyst learns which command the page
+  // asked for. A line naming several command keywords ("irm … | iex") is the
+  // command itself; one naming a single keyword is usually prose about it.
+  // What a page shows can differ from what it puts on the clipboard, so this
+  // goes out as a field of its own.
+  function pageCommandLines() {
+    if (!document.body) return "";
+    const lines = normalize(document.body.innerText || "").split("\n", MAX_SCANNED_LINES);
+    const found = new Map();
+    lines.forEach((raw, i) => {
+      const line = raw.replace(/\s+/g, " ").trim().slice(0, 2000);
+      if (!line) return;
+      let hits = 0;
+      let first = -1;
+      for (const p of COMMAND_PATTERNS) {
+        const m = p.re.exec(line);
+        if (!m) continue;
+        hits++;
+        if (first < 0 || m.index < first) first = m.index;
+      }
+      if (!hits) return;
+      // A long line is cut around its first keyword, not from its start.
+      const text = line.length > MAX_PAGE_LINE ? line.slice(Math.max(0, first - 60)).slice(0, MAX_PAGE_LINE) : line;
+      if (!found.has(text)) found.set(text, { text, hits, i });
+    });
+    return Array.from(found.values())
+      .sort((a, b) => b.hits - a.hits || a.i - b.i)
+      .slice(0, MAX_PAGE_LINES)
+      .map((x) => x.text)
+      .join("\n");
   }
 
   // ---- clipboard layer (reports come from injected.js over the port) --------

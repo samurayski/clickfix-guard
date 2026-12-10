@@ -49,8 +49,8 @@
       "sensitiveValue": true
     },
     "includeClipboardText": {
-      "title": "Include the copied text in webhook messages",
-      "description": "Adds the text the page put on the clipboard (the command, first 500 characters) to each webhook message. On a false positive this is what the person copied themselves, which can be personal or confidential - send it only to a restricted channel. Default false.",
+      "title": "Include the copied text and the page's command lines in webhook messages",
+      "description": "Adds the text the page put on the clipboard (the command, first 500 characters) and up to three page lines that name a command (500 characters in all) to each webhook message. On a false positive this is what the person copied or was reading themselves, which can be personal or confidential - send it only to a restricted channel. Default false.",
       "type": "boolean"
     },
     "includeUserEmail": {

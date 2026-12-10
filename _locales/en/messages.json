@@ -110,6 +110,10 @@
     "description": "Shown next to slackClipboard when the text was cut.",
     "placeholders": { "count": { "content": "$1" } }
   },
+  "slackPageText": {
+    "message": "Command on the page",
+    "description": "Field label in the Slack detection message: the page lines that name a command, which the page told the person to run."
+  },
   "slackDevice": {
     "message": "Browser",
     "description": "Field label in the Slack detection message."

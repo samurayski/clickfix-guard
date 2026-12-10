@@ -255,7 +255,7 @@ select the org unit → *ClickFix Guard* → **Policy for extensions**:
 | `scanPrivateHosts` | bool | `false` | Also scan pages opened by a private IP address or `localhost` |
 | `webhookUrl` | HTTPS URL | — | See below |
 | `includeUserEmail` | bool | `false` | Adds the Chrome account's email to webhook messages |
-| `includeClipboardText` | bool | `false` | Adds the copied text (the command) to webhook messages |
+| `includeClipboardText` | bool | `false` | Adds the copied text and the page's command lines to webhook messages |
 
 The keys are declared in `managed_schema.json`, and every key is optional. The
 lists are **additive**: the Admin console only needs the organization's own
@@ -305,6 +305,18 @@ positive this is what the person copied themselves — a query, a token, custome
 data — so it's off by default, it is never written to the extension's own log,
 and it belongs only in a restricted channel. Detections from page text alone
 have no copied text.
+
+*What the page asked for:* the same switch adds `pageText`, up to three lines
+of the page that name a command keyword (`irm`, `iex`, `cscript`, `curl … | bash`
+and the rest of the command indicators), at most 200 characters each and 500 in
+all. Lines naming several keywords come first, since those are usually the
+command itself; a long line is cut around its first keyword. This is the only
+way to learn the command when the detection came from page text alone, or when
+the person selected and copied it by hand (an own-selection copy is not
+reported). It is what the page *shows*, which can differ from what it puts on
+the clipboard, so it is a field and a Slack block of its own ("Command on the
+page"). It carries the same false-positive risk as the copied text and is
+handled the same way.
 
 The webhook URL is distributed to every managed browser, so
 treat it as semi-public: `managed_schema.json` marks it `sensitiveValue`
